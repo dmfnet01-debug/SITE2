@@ -1,0 +1,95 @@
+name: Déploiements Vercel
+
+on:
+  # Un push sur main (notamment après un merge) déclenche le déploiement de production.
+  push:
+    branches: [main]
+  # Les PR provenant de forks n’obtiennent pas les secrets nécessaires au déploiement.
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-production:
+    name: Déployer en production
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Configurer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      # Ajouter VERCEL_TOKEN, VERCEL_ORG_ID et VERCEL_PROJECT_ID aux secrets GitHub.
+      - name: Déployer sur Vercel en production
+        uses: amondnet/vercel-action@v25
+        with:
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+          vercel-args: --prod
+
+  deploy-preview:
+    name: Déployer la preview
+    if: >-
+      ${{
+        github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository
+      }}
+    runs-on: ubuntu-latest
+    environment: vercel-preview
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Configurer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      # Les previews ne sont déployées que pour les branches du dépôt, jamais pour les forks.
+      - name: Déployer la preview Vercel
+        uses: amondnet/vercel-action@v25
+        with:
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+
+  notification-echec:
+    name: Notifier l’échec du déploiement
+    needs: [deploy-production, deploy-preview]
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    steps:
+      # Configurer SMTP_SERVER, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD,
+      # NOTIFICATION_EMAIL_TO et NOTIFICATION_EMAIL_FROM dans les secrets GitHub.
+      - name: Envoyer un email
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.SMTP_SERVER }}
+          server_port: ${{ secrets.SMTP_PORT }}
+          username: ${{ secrets.SMTP_USERNAME }}
+          password: ${{ secrets.SMTP_PASSWORD }}
+          subject: "[SITE2] Échec d’un déploiement Vercel"
+          to: ${{ secrets.NOTIFICATION_EMAIL_TO }}
+          from: ${{ secrets.NOTIFICATION_EMAIL_FROM }}
+          body: >-
+            Un déploiement Vercel a échoué pour l’exécution
+            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}.

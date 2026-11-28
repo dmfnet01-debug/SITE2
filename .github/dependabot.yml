@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # Mettre à jour régulièrement les paquets npm et les actions GitHub utilisées par les workflows.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
