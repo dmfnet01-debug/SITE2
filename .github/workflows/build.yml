@@ -1,0 +1,51 @@
+name: Build Next.js
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Vérifier le build Next.js
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Configurer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # Le dépôt doit contenir package-lock.json et définir le script « build ».
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Construire l’application
+        run: npm run build
+
+  notification-echec:
+    name: Notifier l’échec du build
+    needs: build
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    steps:
+      # Configurer ces secrets SMTP et les adresses de messagerie dans GitHub.
+      - name: Envoyer un email
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.SMTP_SERVER }}
+          server_port: ${{ secrets.SMTP_PORT }}
+          username: ${{ secrets.SMTP_USERNAME }}
+          password: ${{ secrets.SMTP_PASSWORD }}
+          subject: "[SITE2] Échec du build GitHub Actions"
+          to: ${{ secrets.NOTIFICATION_EMAIL_TO }}
+          from: ${{ secrets.NOTIFICATION_EMAIL_FROM }}
+          body: >-
+            Le build a échoué pour le commit ${{ github.sha }} sur la branche
+            ${{ github.ref_name }}. Consultez l’exécution GitHub Actions :
+            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
